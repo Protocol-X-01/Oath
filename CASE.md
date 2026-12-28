@@ -17,7 +17,7 @@ The vault stores a canonical bind document, not the case events. The bind names 
 
 ## Case record
 
-A case record is UTF-8 JSON with protocol `oath-case-v1`, a vault-style case name, a non-empty event list and a root hash. Each event carries `seq`, `at`, `kind`, `detail`, `prev_hash` and `hash`. The first previous hash is 64 zero hex digits. Each event hash is SHA-256 of `seq|at|kind|detail|prev_hash`. Verification fails if a sequence, previous hash, event hash or root hash does not match. An internally consistent rewrite still fails later audit when it disagrees with the independent receipt or a witness pin.
+A case record is UTF-8 JSON with protocol `oath-case-v1`, a vault-style case name, a non-empty event list and a root hash. Each event carries `seq`, `at`, `kind`, `detail`, `prev_hash` and `hash`. The first previous hash is 64 zero hex digits. Each event hash is SHA-256 of `seq|at|kind|detail|prev_hash`. The `at`, `kind` and `detail` fields must not contain `|`, so two different events cannot share one hash. Verification fails if a sequence, previous hash, event hash or root hash does not match. An internally consistent rewrite still fails later audit when it disagrees with the independent receipt or a witness pin.
 
 ```sh
 make build
@@ -58,9 +58,9 @@ independent=$pin
 "$case" audit "$trial/policy.json" "$policy_sha" "$pin" "$independent" "$vault" "$trial/objects" "$trial/ledger" case-lab "$pub" "$trial/case.json" "$trial/w0" "$trial/w1" "$trial/w2" "$trial/w3"
 ```
 
-Promote the independent receipt only after audit succeeds. For a successor, append events, bind, sign against the current receipt, commit, witness the new pin, then replace the independent receipt. A stale pin, a rewritten event, a truncated chain, a rolled-back vault, or a witness that already holds a later pin fails closed.
+Promote the independent receipt only after audit succeeds. For a successor, append events, bind, sign against the current receipt, commit, witness the new pin, then replace the independent receipt. Audit requires the vault name and public key pinned in the policy, four distinct witness directories, and three valid votes. A stale pin, a rewritten event, a truncated chain, a rolled-back vault, a vault outside the policy, a repeated witness store, or a witness that already holds a later pin fails closed.
 
-Witnesses accept the same pin again, or the next epoch only. A shorter pin is a rollback. A different pin at the same epoch is a fork. Three matching witnesses are required. One lagging or reset witness can withhold availability. Two conflicting later histories stop the audit.
+Witnesses accept the same pin again, or the next epoch only. A shorter pin is a rollback. A different pin at the same epoch is a fork. Three matching witnesses are required. One unavailable or lagging witness does not block audit when three valid votes remain. A witness that already holds a later pin still stops the audit.
 
 ## Open production gates
 

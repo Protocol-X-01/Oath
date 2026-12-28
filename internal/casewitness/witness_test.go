@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func labDir(t *testing.T) string {
@@ -113,7 +115,7 @@ func TestWitnessRejectsRollbackAndFork(t *testing.T) {
 		}
 		votes = append(votes, v)
 	}
-	if err := CheckAnchors(dirs, second); err != nil {
+	if err := CheckAnchors(p, dirs, second); err != nil {
 		t.Fatal(err)
 	}
 	if err := Advance(dirs[0], policyHash, first); err != ErrRollback {
@@ -126,7 +128,7 @@ func TestWitnessRejectsRollbackAndFork(t *testing.T) {
 	if err := Advance(dirs[2], policyHash, fork); err != ErrRollback {
 		t.Fatalf("fork accepted: %v", err)
 	}
-	if err := CheckAnchors(dirs, first); err != ErrRollback {
+	if err := CheckAnchors(p, dirs, first); err != ErrRollback {
 		t.Fatalf("anchors accepted rolled-back pin: %v", err)
 	}
 	if err := Audit(r, mustBind(t, r), first, first, p, dirs, votes[:3], q1); err != ErrRollback {
@@ -208,5 +210,58 @@ func TestQuorumRejectsShortOrForeignVotes(t *testing.T) {
 	dup := []Vote{votes[0], votes[0], votes[1]}
 	if err := Quorum(p, q, dup); err != ErrWitness {
 		t.Fatal("duplicate vote")
+	}
+}
+
+func TestCheckAnchorsRejectsRepeatedWitnessDirectory(t *testing.T) {
+	p, dirs, policyHash := labPolicy(t)
+	for _, d := range dirs {
+		if err := Enroll(d, policyHash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := sample(t)
+	tip := pin(1, "once")
+	q, err := NewChallenge(policyHash, tip, r.RootHash, uint64(len(r.Events)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Witness(dirs[0], policyHash, q, r); err != nil {
+		t.Fatal(err)
+	}
+	repeated := []string{dirs[0], dirs[0], dirs[0], dirs[0]}
+	if err := CheckAnchors(p, repeated, tip); err != ErrWitness {
+		t.Fatalf("repeated directory counted as quorum: %v", err)
+	}
+	if err := CheckAnchors(p, dirs, tip); err != ErrWitness {
+		t.Fatalf("one matching store counted as quorum: %v", err)
+	}
+}
+
+func TestCreateOnceSurvivesRestrictiveUmask(t *testing.T) {
+	_, dirs, policyHash := labPolicy(t)
+	old := unix.Umask(0400)
+	defer unix.Umask(old)
+	if err := Enroll(dirs[0], policyHash); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(filepath.Join(dirs[0], "policy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0400 {
+		t.Fatalf("published mode %o", st.Mode().Perm())
+	}
+	r := sample(t)
+	tip := pin(1, "umask")
+	q, err := NewChallenge(policyHash, tip, r.RootHash, uint64(len(r.Events)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Witness(dirs[0], policyHash, q, r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Witness(dirs[0], policyHash, q, r); err != nil {
+		t.Fatalf("retry after umask publish: %v", err)
 	}
 }
