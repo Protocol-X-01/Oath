@@ -71,6 +71,9 @@ func createOnce(dir *os.File, name string, b []byte, reuse bool) error {
 	}
 	f := os.NewFile(uintptr(fd), "staged")
 	defer f.Close()
+	if e = unix.Fchmod(fd, 0400); e != nil {
+		return errors.New("staging mode refused")
+	}
 	if _, e = f.Write(b); e != nil {
 		return errors.New("staging failed")
 	}

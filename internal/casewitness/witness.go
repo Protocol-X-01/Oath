@@ -11,6 +11,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -234,12 +236,47 @@ func Quorum(p Policy, q Challenge, votes []Vote) error {
 	return nil
 }
 
-func CheckAnchors(dirs []string, pin string) error {
-	if len(dirs) != witnessCount {
+func witnessIdentity(dir string) (uint64, uint64, string, error) {
+	d, e := privateDir(dir)
+	if e != nil {
+		return 0, 0, "", e
+	}
+	defer d.Close()
+	var st unix.Stat_t
+	if unix.Fstat(int(d.Fd()), &st) != nil {
+		return 0, 0, "", ErrWitness
+	}
+	key, e := SigningKey(dir)
+	if e != nil {
+		return 0, 0, "", e
+	}
+	defer clear(key)
+	return uint64(st.Dev), st.Ino, hex.EncodeToString(key.Public().(ed25519.PublicKey)), nil
+}
+
+func CheckAnchors(p Policy, dirs []string, pin string) error {
+	if !p.Valid() || len(dirs) != witnessCount {
 		return ErrWitness
 	}
+	seenDir := map[string]bool{}
+	seenIno := map[[2]uint64]bool{}
+	seenKey := map[string]bool{}
 	ok := 0
-	for _, dir := range dirs {
+	for i, dir := range dirs {
+		if dir == "" || seenDir[dir] {
+			return ErrWitness
+		}
+		seenDir[dir] = true
+		dev, ino, key, err := witnessIdentity(dir)
+		if err != nil {
+			continue
+		}
+		id := [2]uint64{dev, ino}
+		if seenIno[id] || seenKey[key] || key != p.Witnesses[i] || !slices.Contains(p.Witnesses, key) {
+			return ErrWitness
+		}
+		seenIno[id] = true
+		seenKey[key] = true
 		got, err := Latest(dir)
 		if err != nil {
 			continue
@@ -276,7 +313,7 @@ func Audit(record Record, bindText, pin, independent string, p Policy, dirs []st
 	if p.Case != record.Case {
 		return ErrInvalid
 	}
-	if err := CheckAnchors(dirs, pin); err != nil {
+	if err := CheckAnchors(p, dirs, pin); err != nil {
 		return err
 	}
 	return Quorum(p, q, votes)

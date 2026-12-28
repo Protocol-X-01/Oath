@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -78,7 +79,7 @@ func eventHash(e Event) string {
 }
 
 func validText(s string, max int) bool {
-	return s != "" && len(s) <= max && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+	return s != "" && len(s) <= max && utf8.ValidString(s) && !strings.ContainsRune(s, 0) && !strings.ContainsRune(s, '|')
 }
 
 func Parse(raw []byte) (Record, error) {
@@ -88,7 +89,11 @@ func Parse(raw []byte) (Record, error) {
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&r) != nil || dec.More() {
+	if dec.Decode(&r) != nil {
+		return Record{}, ErrInvalid
+	}
+	var extra json.RawMessage
+	if err := dec.Decode(&extra); err != io.EOF {
 		return Record{}, ErrInvalid
 	}
 	if err := Verify(r); err != nil {

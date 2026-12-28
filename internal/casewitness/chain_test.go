@@ -116,3 +116,51 @@ func TestUnknownFieldAndEmptyRejected(t *testing.T) {
 		t.Fatal("bind garbage")
 	}
 }
+
+func TestPipeInEventFieldsRejected(t *testing.T) {
+	if _, err := Append(Record{Case: "lab-case"}, "2026-12-28T21:00:00Z", "b|c", "d"); err != ErrInvalid {
+		t.Fatalf("pipe in kind: %v", err)
+	}
+	if _, err := Append(Record{Case: "lab-case"}, "2026-12-28T21:00:00Z", "b", "c|d"); err != ErrInvalid {
+		t.Fatalf("pipe in detail: %v", err)
+	}
+	left, err := Append(Record{Case: "lab-case"}, "2026-12-28T21:00:00Z", "brief", "scope recorded")
+	if err != nil {
+		t.Fatal(err)
+	}
+	left.Events[0].Kind = "b|c"
+	left.Events[0].Detail = "d"
+	left.Events[0].Hash = eventHash(left.Events[0])
+	left.RootHash = left.Events[0].Hash
+	right := left
+	right.Events = append([]Event{}, left.Events...)
+	right.Events[0].Kind = "b"
+	right.Events[0].Detail = "c|d"
+	right.Events[0].Hash = eventHash(right.Events[0])
+	right.RootHash = right.Events[0].Hash
+	if left.Events[0].Hash != right.Events[0].Hash {
+		t.Fatal("pipe collision fixture no longer collides")
+	}
+	if err := Verify(left); err != ErrInvalid {
+		t.Fatalf("verify accepted pipe kind: %v", err)
+	}
+	if err := Verify(right); err != ErrInvalid {
+		t.Fatalf("verify accepted pipe detail: %v", err)
+	}
+}
+
+func TestParseRejectsTrailingJSONDelimiter(t *testing.T) {
+	r := sample(t)
+	raw, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{"]", "}", "{", ",", "true"} {
+		if _, err := Parse(append(append([]byte{}, raw...), extra...)); err == nil {
+			t.Fatalf("accepted trailing %q", extra)
+		}
+	}
+}

@@ -186,6 +186,9 @@ func command(args []string, in io.Reader) ([]byte, error) {
 		if pin != independent {
 			return nil, casewitness.ErrRollback
 		}
+		if args[8] != p.Vault || args[9] != p.Public {
+			return nil, casewitness.ErrInvalid
+		}
 		raw, err := os.ReadFile(args[10])
 		if err != nil {
 			return nil, err
@@ -194,10 +197,10 @@ func command(args []string, in io.Reader) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := vaultAudit(args[5], args[6], args[7], args[8], args[9], pin); err != nil {
+		if err := vaultAudit(args[5], args[6], args[7], p.Vault, p.Public, pin); err != nil {
 			return nil, err
 		}
-		text, err := vaultRead(args[5], args[6], args[7], args[8], args[9], pin)
+		text, err := vaultRead(args[5], args[6], args[7], p.Vault, p.Public, pin)
 		if err != nil {
 			return nil, err
 		}
@@ -205,7 +208,7 @@ func command(args []string, in io.Reader) ([]byte, error) {
 			return nil, err
 		}
 		dirs := args[11:]
-		if err := casewitness.CheckAnchors(dirs, pin); err != nil {
+		if err := casewitness.CheckAnchors(p, dirs, pin); err != nil {
 			return nil, err
 		}
 		q, err := casewitness.NewChallenge(args[2], pin, r.RootHash, uint64(len(r.Events)))
@@ -216,14 +219,24 @@ func command(args []string, in io.Reader) ([]byte, error) {
 		for i, dir := range dirs {
 			vote, err := casewitness.Witness(dir, args[2], q, r)
 			if err != nil {
-				return nil, err
+				if latest, lerr := casewitness.Latest(dir); lerr == nil {
+					gotEpoch, _, e1 := casewitness.ParsePin(latest)
+					wantEpoch, _, e2 := casewitness.ParsePin(pin)
+					if e1 == nil && e2 == nil && (gotEpoch > wantEpoch || (gotEpoch == wantEpoch && latest != pin)) {
+						return nil, err
+					}
+				}
+				continue
 			}
 			if vote.Key != p.Witnesses[i] {
 				return nil, casewitness.ErrWitness
 			}
 			votes = append(votes, vote)
 		}
-		if err := casewitness.Audit(r, text, pin, independent, p, dirs, votes[:3], q); err != nil {
+		if len(votes) < 3 {
+			return nil, casewitness.ErrWitness
+		}
+		if err := casewitness.Audit(r, text, pin, independent, p, dirs, votes, q); err != nil {
 			return nil, err
 		}
 		return casewitness.Canonical(map[string]any{
