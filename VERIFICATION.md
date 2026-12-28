@@ -1,5 +1,9 @@
 # IntentLock verification
 
+## Case-chain witnesses · laboratory · 28 December 2026
+
+`make case-test` checks the laboratory case-chain path. An intact chain binds to a vault receipt and four local witnesses. Verification rejects an altered event, an internally consistent rewrite, a truncated chain, a vault rollback, and a witness pin that is older than a later independent receipt. Local directories are a stand-in. Production acceptance remains open. This path does not locate an attacker and cannot promise that every evading attacker will be located.
+
 ## Protection regression · 21 December 2026
 
 | Boundary | Observed outcome |

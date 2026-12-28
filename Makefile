@@ -7,7 +7,8 @@ build:
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/intentlock-eval ./cmd/intentlock-eval
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/intentlock-fw ./cmd/intentlock-fw
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/intentlock-vault ./cmd/intentlock-vault
-	chmod 0755 bin/intentlock bin/intentlock-inspect bin/intentlock-eval bin/intentlock-fw bin/intentlock-vault
+	CGO_ENABLED=0 go build -buildvcs=false -trimpath -o bin/intentlock-case ./cmd/intentlock-case
+	chmod 0755 bin/intentlock bin/intentlock-inspect bin/intentlock-eval bin/intentlock-fw bin/intentlock-vault bin/intentlock-case
 test: build
 	go mod verify
 	go vet -buildvcs=false ./...
@@ -46,6 +47,10 @@ network-race: network-test
 vault-test: build
 	sh deploy/vault-smoke.sh
 	go test -buildvcs=false -count=5 -race ./cmd/intentlock-vault
+
+.PHONY: case-test
+case-test: build
+	go test -buildvcs=false -count=1 -race ./internal/casewitness ./cmd/intentlock-case
 vault-fuzz:
 	go test -buildvcs=false -run '^$$' -fuzz FuzzSignedRecord -fuzztime 12s -parallel 3 ./cmd/intentlock-vault
 vault-trace: build
