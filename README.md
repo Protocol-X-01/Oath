@@ -117,6 +117,14 @@ make vault-package
 
 The syscall trace needs strace. Packaging needs Syft. The SDK integration suite uses an isolated loopback TLS fixture and synthetic role credentials. It requires no AWS account.
 
+## Case-chain witnesses
+
+[The case-chain guide](CASE.md) binds a hash-chained case record to an independent vault receipt and four laboratory witnesses. Verification fails if an event is altered, if the operator copy is rewritten, or if a single operator copy rolls the timeline back while witnesses retain a later pin. Local directories are a laboratory stand-in. Production acceptance remains open. This path does not locate an attacker and cannot promise that every evading attacker will be located.
+
+```sh
+make case-test
+```
+
 ## Firewall
 
 The separate [intentlock-fw command](FIREWALL.md) handles one operator-approved public HTTPS fetch or launches an approved static worker offline. The shipped policy contains zero grants. The workspace reader and snapshot commands remain network-denied. This is an opt-in execution path and has no effect on existing agents or host traffic.
