@@ -75,10 +75,10 @@ func (s sandboxEvent) log(w io.Writer, stage string) error {
 func sandboxCLI(args []string) error {
 	evaluating := strings.HasPrefix(args[0], "evaluate")
 	if evaluating && (len(args) != 7 || !validID(args[6])) {
-		return errors.New("usage: intentlock evaluate /store SNAPSHOT_SHA256 /agent AGENT_SHA256 RELATIVE_PATH_OR_DOT PLAN_SHA256 < plan")
+		return errors.New("usage: oath evaluate /store SNAPSHOT_SHA256 /agent AGENT_SHA256 RELATIVE_PATH_OR_DOT PLAN_SHA256 < plan")
 	}
 	if (!evaluating && len(args) != 6) || !validID(args[2]) || !validID(args[4]) || (args[5] != "." && !validName(args[5])) || !filepath.IsAbs(args[1]) || !filepath.IsAbs(args[3]) {
-		return errors.New("usage: intentlock sandbox /store SNAPSHOT_SHA256 /analyzer ANALYZER_SHA256 RELATIVE_PATH_OR_DOT")
+		return errors.New("usage: oath sandbox /store SNAPSHOT_SHA256 /analyzer ANALYZER_SHA256 RELATIVE_PATH_OR_DOT")
 	}
 	if args[0] == "sandbox" || args[0] == "evaluate" {
 		self, e := os.Executable()

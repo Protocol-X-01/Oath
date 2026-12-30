@@ -105,10 +105,9 @@ def main() -> int:
         shutil.rmtree(pack)
     pack.mkdir(parents=True)
     go_build(pack / exe_name("oath"), ".")
-    shutil.copy2(pack / exe_name("oath"), pack / exe_name("intentlock"))
     if linux_protected():
-        go_build(pack / exe_name("intentlock-eval"), "./cmd/intentlock-eval")
-        go_build(pack / exe_name("intentlock-inspect"), "./cmd/intentlock-inspect")
+        go_build(pack / exe_name("oath-eval"), "./cmd/intentlock-eval")
+        go_build(pack / exe_name("oath-inspect"), "./cmd/intentlock-inspect")
     for filename in ("LICENSE", "NOTICE", "README.md"):
         shutil.copy2(ROOT / filename, pack / filename)
     note = (

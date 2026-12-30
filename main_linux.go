@@ -203,7 +203,7 @@ func run(args []string) error {
 			return sandboxCLI(args)
 		case "snapshot-import":
 			if len(args) != 3 {
-				return errors.New("usage: intentlock snapshot-import STORE SNAPSHOT_SHA256 < archive")
+				return errors.New("usage: oath snapshot-import STORE SNAPSHOT_SHA256 < archive")
 			}
 			r, err := importSnapshot(args[1], args[2], os.Stdin)
 			if err != nil {
@@ -219,7 +219,7 @@ func run(args []string) error {
 		}
 	}
 	if len(args) < 2 || len(args) > 3 || (args[0] != "list" && args[0] != "read") || (args[0] == "read" && len(args) != 3) || !strings.HasPrefix(args[1], "/") {
-		return errors.New("usage: intentlock list /absolute/root [relative-directory] | intentlock read /absolute/root relative-file | snapshot ROOT STORE | verify STORE SHA256 | snap-list STORE SHA256 [DIR] | snap-read STORE SHA256 FILE")
+		return errors.New("usage: oath list /absolute/root [relative-directory] | oath read /absolute/root relative-file | snapshot ROOT STORE | verify STORE SHA256 | snap-list STORE SHA256 [DIR] | snap-read STORE SHA256 FILE")
 	}
 	path := "."
 	if len(args) == 3 {
@@ -243,7 +243,7 @@ func run(args []string) error {
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "intentlock:", err)
+		fmt.Fprintln(os.Stderr, "oath:", err)
 		os.Exit(1)
 	}
 }

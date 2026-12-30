@@ -4,7 +4,7 @@
 
 Oath is the sandbox in that picture: the small evaluator with no network. It is not a delay on the agent outside. The moat in front of the sandbox is [Lantern](https://github.com/Protocol-X-01/MIRAGE).
 
-**Oath** is the public name of this launcher. It was published as IntentLock. The module path, commands, and environment variables still use `intentlock`. The default evaluator remains v2. A matching receipt annotates `prior_review` and leaves the finding in `manual_review`. Human review stays mandatory. Nothing in the receipt authorizes execution.
+**Oath** is the public name of this launcher. It was published as IntentLock. Downloaded archives use the `oath` command. A source build still writes `bin/intentlock`. The default evaluator remains v2. A matching receipt annotates `prior_review` and leaves the finding in `manual_review`. Human review stays mandatory. Nothing in the receipt authorizes execution.
 
 A read-only workspace launcher. Inspect a directory before trusting it in an editor or agent. The launcher never invokes project commands, imports workspace settings, starts a model or opens an editor. Every result is untrusted data.
 
@@ -154,7 +154,7 @@ make build
 ./bin/intentlock read "$PWD" README.md
 ```
 
-A downloaded archive uses the same commands with `oath` or `intentlock`.
+A downloaded archive uses the same commands with `oath`.
 
 Replace "$PWD" in the last three commands with the absolute project directory. Supply relative paths as literal quoted arguments. Avoid shell expansions derived from untrusted text. Each command emits a single ASCII JSON record on stdout or exits with status 1 and a diagnostic on stderr. Treat decoded text, paths and file names as hostile. Never evaluate them or feed them into a trusted instructions channel. A preview may reveal private content to anyone who receives stdout.
 
