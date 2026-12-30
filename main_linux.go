@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,25 +18,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-const maxEntries = 4096
-const maxBytes = 65536
-
-type entry struct {
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`
-	Executable bool   `json:"executable,omitempty"`
-}
-
-type report struct {
-	Snapshot string   `json:"sha256,omitempty"`
-	Count    int      `json:"records,omitempty"`
-	Size     int      `json:"archive_bytes,omitempty"`
-	Trust    string   `json:"trust"`
-	Path     string   `json:"path"`
-	Entries  *[]entry `json:"entries,omitempty"`
-	Text     *string  `json:"text,omitempty"`
-}
 
 func metadata(fd int) (unix.Statx_t, error) {
 	var st unix.Statx_t
@@ -191,28 +171,6 @@ func inspect(root int, action, path string) (report, error) {
 	return r, e
 }
 
-// Keep terminal controls, bidirectional text and invisible characters escaped.
-func encode(r any) ([]byte, error) {
-	b, err := json.Marshal(r)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	for _, c := range string(b) {
-		switch {
-		case c < 127:
-			out.WriteByte(byte(c))
-		case c <= 65535:
-			fmt.Fprintf(&out, "\\u%04x", c)
-		default:
-			c -= 65536
-			fmt.Fprintf(&out, "\\u%04x\\u%04x", 0xd800+c/1024, 0xdc00+c%1024)
-		}
-	}
-	out.WriteByte('\n')
-	return out.Bytes(), nil
-}
-
 // The operator chooses the root. Do not silently normalize away parent references.
 func openRoot(path string) (int, error) {
 	path = strings.TrimRight(path, "/")
@@ -281,15 +239,6 @@ func run(args []string) error {
 		return err
 	}
 	return output(r)
-}
-
-func output(r report) error {
-	b, err := encode(r)
-	if err != nil {
-		return err
-	}
-	_, err = os.Stdout.Write(b)
-	return err
 }
 
 func main() {

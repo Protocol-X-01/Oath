@@ -6,7 +6,13 @@ Oath is the sandbox in that picture: the small evaluator with no network. It is 
 
 **Oath** is the public name of this launcher. It was published as IntentLock. The module path, commands, and environment variables still use `intentlock`. The default evaluator remains v2. A matching receipt annotates `prior_review` and leaves the finding in `manual_review`. Human review stays mandatory. Nothing in the receipt authorizes execution.
 
-A read-only workspace launcher for Linux x86-64. Inspect a directory before trusting it in an editor or agent. The launcher never invokes project commands, imports workspace settings, starts a model or opens an editor. Every result is untrusted data.
+A read-only workspace launcher. Inspect a directory before trusting it in an editor or agent. The launcher never invokes project commands, imports workspace settings, starts a model or opens an editor. Every result is untrusted data.
+
+## Download
+
+GitHub Releases include archives for Linux amd64, Linux arm64, Windows amd64, macOS arm64, and macOS amd64. Linux builds keep the protected launcher. Windows and macOS builds provide `oath list` and `oath read` only; snapshot, sandbox, and evaluate remain Linux commands, and the portable reader does not provide Linux kernel isolation.
+
+https://github.com/Protocol-X-01/Oath/releases
 
 ## Architecture
 
@@ -147,6 +153,8 @@ make build
 ./bin/intentlock list "$PWD" tests
 ./bin/intentlock read "$PWD" README.md
 ```
+
+A downloaded archive uses the same commands with `oath` or `intentlock`.
 
 Replace "$PWD" in the last three commands with the absolute project directory. Supply relative paths as literal quoted arguments. Avoid shell expansions derived from untrusted text. Each command emits a single ASCII JSON record on stdout or exits with status 1 and a diagnostic on stderr. Treat decoded text, paths and file names as hostile. Never evaluate them or feed them into a trusted instructions channel. A preview may reveal private content to anyone who receives stdout.
 
