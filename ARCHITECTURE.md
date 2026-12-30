@@ -1,4 +1,4 @@
-# IntentLock architecture
+# Oath architecture
 
 ## Workspace inspection and agent integration
 

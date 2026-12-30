@@ -2,7 +2,7 @@
 
 ![A primary agent stays outside a disposable sandbox. Inside, a smaller offline evaluator reads a verified snapshot and returns an advisory report. Egress and the instruction vault have their own control paths.](assets/intentlock-architecture.png)
 
-Oath is the sandbox in that picture: the small evaluator with no network. It is not a delay on the agent outside. The moat in front of the sandbox is [Lantern](https://github.com/Protocol-X-01/MIRAGE).
+Oath is the sandbox in that picture: the small evaluator with no network. It is not a delay on the agent outside. The moat in front of the sandbox is [Lantern](https://github.com/Protocol-X-01/Lantern).
 
 **Oath** is the public name of this launcher. It was published as IntentLock. Downloaded archives use the `oath` command. A source build still writes `bin/intentlock`. The default evaluator remains v2. A matching receipt annotates `prior_review` and leaves the finding in `manual_review`. Human review stays mandatory. Nothing in the receipt authorizes execution.
 
@@ -78,7 +78,7 @@ The opt-in [v8 review broker](history/README.md) joins directive fragments acros
 
 The separate [v7 local MCP](provenance/README.md) scopes each session to one pinned snapshot. It runs the disposable evaluator before checking for duplicate reviews. The [study](provenance/STUDY.md) preserved raw single-file warnings and found 11 previously reviewed cases among 24 clean alerts with simulated receipts. An incorrect receipt can also mark a real threat previously reviewed. Always honor the risk field. No execution is permitted. Read [verification and replay](VERIFICATION.md#il-g4--21-december-2026) before use. No default change or registration.
 
-The optional Codex connector exposes read-only views of one operator-pinned IntentLock snapshot. A separate Codex permission profile lets the agent edit and test its own workspace while it reviews the captured source. [Codex integration and acceptance checks](provenance/CODEX.md)
+The optional Codex connector exposes read-only views of one operator-pinned Oath snapshot. A separate Codex permission profile lets the agent edit and test its own workspace while it reviews the captured source. [Codex integration and acceptance checks](provenance/CODEX.md)
 
 The opt-in intake profile screens snapshot files and approved tool results before releasing them to Codex. For durable handoffs, the operator can retrieve an exact S3 Object Lock version and import its verified archive for the mini-agent. [Codex intake and live S3 acceptance](provenance/INTAKE.md)
 
@@ -144,7 +144,7 @@ Run make network-test for the isolated TLS lab, make network-race for its race-i
 
 ## Quick start
 
-Build only from the trusted IntentLock source directory. Use a normal unprivileged account and a trusted terminal. Stay outside the workspace being inspected.
+Build only from the trusted Oath source directory. Use a normal unprivileged account and a trusted terminal. Stay outside the workspace being inspected.
 
 ```sh
 cd /home/protocol-x/intentlock

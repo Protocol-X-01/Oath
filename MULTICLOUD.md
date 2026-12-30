@@ -1,4 +1,4 @@
-# IntentLock multi-cloud instruction vault · release candidate v2
+# Oath multi-cloud instruction vault · release candidate v2
 
 **Three replicas are required for publication and every instruction read.** This profile prioritizes integrity over availability. Loss of any provider or the ledger stops access. There is no silent fallback to two replicas, a cache or single-cloud mode. The existing local and AWS-only modes support their own separate deployments. See [VAULT.md](VAULT.md) for signing, record format, deadlines, ledger requirements and local recovery.
 

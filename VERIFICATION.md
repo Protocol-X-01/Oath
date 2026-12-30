@@ -1,4 +1,4 @@
-# IntentLock verification
+# Oath verification
 
 ## Case-chain witnesses · laboratory · 28 December 2026
 

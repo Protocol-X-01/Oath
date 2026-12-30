@@ -1,4 +1,4 @@
-# IntentLock semantic reviewer v2
+# Oath semantic reviewer v2
 
 ## Scope
 

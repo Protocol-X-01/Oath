@@ -1,4 +1,4 @@
-# IntentLock snapshots · format 1
+# Oath snapshots · format 1
 
 Use a trusted local store outside the workspace. Use a dedicated directory owned by your account with mode 0700. Keep backups and expected IDs separately. Snapshot contents include hidden files, configuration files, credentials and binary data if present. Nothing is encrypted or selectively ignored.
 

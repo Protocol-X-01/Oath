@@ -1,4 +1,4 @@
-# IntentLock instruction vault · Linux amd64
+# Oath instruction vault · Linux amd64
 
 For three-provider operation, start with [the multi-cloud guide](MULTICLOUD.md). The commands below cover the underlying signed format and local and AWS-only deployments.
 

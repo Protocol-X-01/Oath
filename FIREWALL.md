@@ -1,4 +1,4 @@
-# IntentLock egress firewall · Linux amd64
+# Oath egress firewall · Linux amd64
 
 **Local release candidate, 20 December 2026.** The trusted operator authorizes one public HTTPS document by rule ID. A separate static worker can inspect the response without network access. The shipped policy has zero grants. No service listens on a port. Nothing intercepts traffic from unrelated host processes, browsers or existing agents.
 

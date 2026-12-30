@@ -1,4 +1,4 @@
-# IntentLock disposable sandbox v1
+# Oath disposable sandbox v1
 
 Run an approved static analyzer once on a verified snapshot selection. The supplied Go inspector returns file names, byte counts, SHA-256 values and review flags for common instruction and startup files. It does no inference or script interpretation. A missing flag says nothing about file safety.
 
