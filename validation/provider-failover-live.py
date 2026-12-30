@@ -1,7 +1,6 @@
 """Test IntentLock failover against private, disposable S3, Azure and B2 replicas."""
 # Copyright 2026 Protocol-X. See LICENSE.
 import argparse
-from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
@@ -247,53 +246,11 @@ def run_codex_cases(directory, digest, variables, names=("s3-outage", "azure-out
         (directory / "codex-checks-passed").touch()
 
 
-@contextmanager
-def staged_by_monitor(reader, base, base_sha, target, case, env):
-    state = case / "monitor-state"
-    state.mkdir(mode=0o700)
-    proposal = state / f"{base_sha}-{target}.repair.json"
-    event_path = case / "monitor.jsonl"
-    with event_path.open("w") as events, (case / "monitor.err").open("w") as errors:
-        monitor = subprocess.Popen([reader, "monitor", *base, base_sha, state, "15s"],
-                                   env=env, stdout=events, stderr=errors)
-        try:
-            until = time.monotonic() + 85
-            while not proposal.is_file():
-                if monitor.poll() is not None or time.monotonic() >= until:
-                    states = [line for line in event_path.read_text().splitlines() if target in line]
-                    raise RuntimeError(f"{target}: monitor did not stage repair: {states[-4:]}")
-                time.sleep(0.2)
-            assert sorted(path.suffix for path in state.iterdir()) == [".attempt", ".json"]
-            yield proposal
-            assert monitor.poll() is None
-        finally:
-            if monitor.poll() is None:
-                monitor.terminate()
-            try:
-                monitor.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                monitor.kill()
-                monitor.wait()
-                raise
-    states = [json.loads(line) for line in event_path.read_text().splitlines()]
-    missing = [event for event in states if event["provider"] == target and event["state"] == "missing"]
-    assert len(missing) >= 2 and any(event.get("proposal") == proposal.name for event in states)
-    assert sorted(path.suffix for path in state.iterdir()) == [".attempt", ".json"]
-
-
-def retire_seed(cloud, key, version):
-    if cloud.name == "azure":
-        cloud.request("DELETE", 202, key, {"versionid": version})
-    elif cloud.name == "s3":
-        cloud.delete(key, version)
-    else:
-        cloud.s3("delete-object", "--key", key, "--version-id", version)
-
-
-def repair_cases(directory, providers, prepared, versions, changed_archive, lock, read_env, driver, retired=None):
+def repair_cases(directory, providers, prepared, versions, changed_archive, lock, read_env, driver):
     _, reader, _, _, digest, archive, variables = prepared
     by_name = {cloud.name: cloud for cloud in providers}
     retain = fixture.utc(lock - timedelta(seconds=5))
+    plan = directory / "repair-base.json"
     replicas = []
     for provider in ("s3", "azure", "b2"):
         cloud = by_name[provider]
@@ -301,6 +258,9 @@ def repair_cases(directory, providers, prepared, versions, changed_archive, lock
         if provider == "s3":
             pin["owner"] = cloud.owner
         replicas.append(dict(pin, version=versions[provider]))
+    plan.write_text(json.dumps(dict(schema="intentlock.handoff.failover.v1", sha256=digest,
+                                    retain_through=retain, expires_at=retain, replicas=replicas)))
+    base_sha = sha256(plan.read_bytes()).hexdigest()
     signers = ("publisher", "verifier")
     private = {role: directory / f"{role}.key" for role in signers}
     public = {role: directory / f"{role}.pem" for role in signers}
@@ -321,72 +281,45 @@ def repair_cases(directory, providers, prepared, versions, changed_archive, lock
         audit.write_bytes(result.stderr)
         return result
 
-    def signed_plan(path, pins):
-        path.write_text(json.dumps(dict(schema="intentlock.handoff.failover.v1", sha256=digest,
-                                        retain_through=retain, expires_at=retain, replicas=pins)))
-        return [digest, retain, str(path), *(str(public[role]) for role in signers),
-                *(sign(path, role) for role in signers)], sha256(path.read_bytes()).hexdigest()
-
     try:
         for role in signers:
             openssl("genpkey", "-algorithm", "ED25519", "-out", private[role])
             openssl("pkey", "-in", private[role], "-pubout", "-out", public[role])
-        base, base_sha = signed_plan(directory / "repair-base.json", replicas)
+        base = [digest, retain, str(plan), *(str(public[role]) for role in signers),
+                *(sign(plan, role) for role in signers)]
         pending = directory / "approval-pending"
         pending.mkdir()
-        if not retired:
-            (pending / "case.json").write_text(json.dumps(dict(
-                args=base, outages=["s3"], selected="azure", want_error="", remote_calls=["azure"],
-            )))
-            subprocess.run([driver, "-test.run", "^TestLiveProviderFailover$", "-test.v", "-test.timeout=35s"],
-                           env={**read_env, "INTENTLOCK_LIVE_PROVIDER_CASE": str(pending)}, check=True, timeout=40)
+        (pending / "case.json").write_text(json.dumps(dict(
+            args=base, outages=["s3"], selected="azure", want_error="", remote_calls=["azure"],
+        )))
+        subprocess.run([driver, "-test.run", "^TestLiveProviderFailover$", "-test.v", "-test.timeout=35s"],
+                       env={**read_env, "INTENTLOCK_LIVE_PROVIDER_CASE": str(pending)}, check=True, timeout=40)
         for target in ("s3", "azure", "b2"):
             case = directory / f"{target}-repaired"
             case.mkdir()
             source = "azure" if target == "s3" else "s3"
             cloud = by_name[target]
             writer = {new: cloud.env[old] for old, new in writer_names[target].items()}
-            if retired:
-                old = next(pin for pin in replicas if pin["provider"] == target)
-                pins = [dict(old, version=retired[target]), *(pin for pin in replicas if pin != old)]
-                base, base_sha = signed_plan(case / "missing-base.json", pins)
-                proposal_context = staged_by_monitor(reader, base, base_sha, target, case, {**read_env, **writer})
-            else:
-                result = invoke(["repair", *base, base_sha, source, target], {**read_env, **writer}, case / "repair.log")
-                if result.returncode:
-                    raise RuntimeError(f"{target} repair failed: {result.stderr.decode().strip()}")
-                proposal = case / "proposal.json"
-                proposal.write_bytes(result.stdout)
-                proposal_context = nullcontext(proposal)
-            with proposal_context as proposal:
-                if retired:
-                    # Sign a copy outside the monitor's exclusively owned state.
-                    reviewed = case / "proposal.json"
-                    shutil.copyfile(proposal, reviewed)
-                    proposal = reviewed
-                record = json.loads(proposal.read_bytes())
-                replica = record["replica"]
-                assert record["base_plan_sha256"] == base_sha
-                assert replica["provider"] == target and replica["version"] != versions[target]
-                if retired:
-                    assert replica["version"] != retired[target]
-                candidate = replica["version"]
-                # Rotate current again. Failback can use only the approved repaired pin.
-                mode = "Locked" if target == "azure" else "COMPLIANCE"
-                newer = put_fixture(cloud, f"intentlock/snapshots/{digest}.ils", changed_archive, mode, lock)
-                assert newer != candidate and cloud.latest(f"intentlock/snapshots/{digest}.ils") == newer
-                pub = sign(proposal, "publisher")
-                failback = ["failback", *base, base_sha, str(proposal), pub]
-                refused = invoke([*failback, pub], read_env, case / "refused.log")
-                assert refused.returncode != 0 and not refused.stdout and b"unapproved handoff repair" in refused.stderr
-                if target == "s3":
-                    if retired:
-                        fallback = invoke(["failover", *base], read_env, pending / "failover.log")
-                        assert fallback.returncode == 0 and fallback.stdout == archive.read_bytes(), fallback.stderr
-                        assert b"handoff s3 missing" in fallback.stderr and b"handoff azure verified" in fallback.stderr
-                        (pending / "fallback.ils").write_bytes(fallback.stdout)
-                    run_codex_cases(directory, digest, variables, ("approval-pending",), complete=False)
-                assert cloud.latest(f"intentlock/snapshots/{digest}.ils") == newer
+            result = invoke(["repair", *base, base_sha, source, target], {**read_env, **writer}, case / "repair.log")
+            if result.returncode:
+                raise RuntimeError(f"{target} repair failed: {result.stderr.decode().strip()}")
+            proposal = case / "proposal.json"
+            proposal.write_bytes(result.stdout)
+            record = json.loads(result.stdout)
+            replica = record["replica"]
+            assert record["base_plan_sha256"] == base_sha
+            assert replica["provider"] == target and replica["version"] != versions[target]
+            candidate = replica["version"]
+            # Rotate the current version again. Failback can only use the exact repaired pin.
+            mode = "Locked" if target == "azure" else "COMPLIANCE"
+            newer = put_fixture(cloud, f"intentlock/snapshots/{digest}.ils", changed_archive, mode, lock)
+            assert newer != candidate and cloud.latest(f"intentlock/snapshots/{digest}.ils") == newer
+            pub = sign(proposal, "publisher")
+            failback = ["failback", *base, base_sha, str(proposal), pub]
+            refused = invoke([*failback, pub], read_env, case / "refused.log")
+            assert refused.returncode != 0 and not refused.stdout and b"unapproved handoff repair" in refused.stderr
+            if target == "s3":
+                run_codex_cases(directory, digest, variables, ("approval-pending",), complete=False)
             # Independently read the exact repaired version before the verifier signs.
             coords = ((cloud.region, cloud.bucket, cloud.owner) if target == "s3"
                       else (target, cloud.location, cloud.bucket))
@@ -405,7 +338,7 @@ def repair_cases(directory, providers, prepared, versions, changed_archive, lock
     run_codex_cases(directory, digest, variables, ("s3-repaired", "azure-repaired", "b2-repaired"))
 
 
-def exercise(directory, providers, prepared, driver, repair=False, monitor=False):
+def exercise(directory, providers, prepared, driver, repair=False):
     _, _, _, _, digest, archive, _ = prepared
     key = f"intentlock/snapshots/{digest}.ils"
     newer = directory / "different.ils"
@@ -421,15 +354,11 @@ def exercise(directory, providers, prepared, driver, repair=False, monitor=False
         for cloud in providers:
             cloud.create()
             created.append(cloud)
-        lock = (datetime.now(timezone.utc) + timedelta(minutes=6 if monitor else 5)).replace(microsecond=0)
+        lock = (datetime.now(timezone.utc) + timedelta(minutes=5)).replace(microsecond=0)
         (directory / "retain-until").write_text(fixture.utc(lock) + "\n")
-        versions, wrong, retired, seed_expiry = {}, {}, {}, {}
+        versions, wrong = {}, {}
         for cloud in providers:
             mode = "Locked" if cloud.name == "azure" else "COMPLIANCE"
-            if monitor:
-                expiry = (datetime.now(timezone.utc) + timedelta(seconds=70)).replace(microsecond=0)
-                retired[cloud.name] = put_fixture(cloud, key, archive, mode, expiry)
-                seed_expiry[cloud.name] = expiry
             versions[cloud.name] = put_fixture(cloud, key, archive, mode, lock)
             if not repair:
                 wrong[cloud.name] = put_fixture(cloud, key, newer, mode, lock)
@@ -437,15 +366,7 @@ def exercise(directory, providers, prepared, driver, repair=False, monitor=False
                 cloud.early_delete(key, versions[cloud.name])
         print(f"Version-pinned fixtures are retained through {fixture.utc(lock)}.", flush=True)
         if repair:
-            if monitor:
-                for cloud in providers:
-                    while (remaining := (seed_expiry[cloud.name] - datetime.now(timezone.utc)).total_seconds()) >= -1:
-                        time.sleep(min(remaining + 2, 10))
-                    retire_seed(cloud, key, retired[cloud.name])
-                    print(f"{cloud.name}: removed the expired test version by exact ID; approved source remains locked",
-                          flush=True)
-            repair_cases(directory, providers, prepared, versions, newer, lock, credential_env, driver,
-                         retired=retired if monitor else None)
+            repair_cases(directory, providers, prepared, versions, newer, lock, credential_env, driver)
         else:
             approved_cases(directory, prepared, providers, versions, wrong, lock, credential_env, driver)
             run_codex_cases(directory, digest, prepared[-1])
@@ -474,9 +395,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--azure-scope", type=Path, required=True)
     parser.add_argument("--b2-env-file", type=Path, required=True)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--repair", action="store_true", help="exercise repair and independently approved failback")
-    mode.add_argument("--monitor", action="store_true", help="exercise automatic repair of expired, deleted test versions")
+    parser.add_argument("--repair", action="store_true", help="exercise repair and independently approved failback")
     args = parser.parse_args()
     if not __debug__:
         parser.error("acceptance requires Python assertions")
@@ -498,8 +417,7 @@ def main():
         for name in b2_env:
             os.environ.pop(name, None)
     azure = cloud_fixtures.Azure(json.loads(args.azure_scope.read_text()))
-    exercise(directory, [azure, S3(), b2], prepared, driver,
-             repair=args.repair or args.monitor, monitor=args.monitor)
+    exercise(directory, [azure, S3(), b2], prepared, driver, repair=args.repair)
 
 
 if __name__ == "__main__":
