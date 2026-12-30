@@ -70,6 +70,7 @@ jobs:
       - name: Attach archives to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --title "Oath ${GITHUB_REF_NAME}" --notes "Downloadable Oath binaries for Linux, Windows, and macOS. Linux amd64 and arm64 keep the protected launcher. Windows and macOS provide list and read."
           gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
