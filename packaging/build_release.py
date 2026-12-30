@@ -54,7 +54,7 @@ def smoke(pack: Path) -> None:
         workspace = Path(tmp) / "workspace"
         workspace.mkdir()
         sample = workspace / "README.txt"
-        sample.write_text("ordinary notes\n", encoding="utf-8")
+        sample.write_bytes(b"ordinary notes\n")
         listed = subprocess.run(
             [str(oath), "list", str(workspace.resolve())],
             check=True,
